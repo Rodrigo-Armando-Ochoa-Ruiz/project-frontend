@@ -1,6 +1,8 @@
 package com.game.controller;
 
 import com.game.entity.Player;
+import com.game.entity.Profession;
+import com.game.entity.Race;
 import com.game.service.PlayerService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -13,12 +15,13 @@ import java.time.ZoneId;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 
 @RestController
-@RequestMapping("/rest/players")
+@RequestMapping("/rest")
 public class PlayerController {
 
     private final PlayerService playerService;
@@ -27,7 +30,7 @@ public class PlayerController {
         this.playerService = playerService;
     }
 
-    @GetMapping()
+    @GetMapping("/players")
     public List<PlayerInfo> getAll(@RequestParam(required = false) Integer pageNumber,
                                    @RequestParam(required = false) Integer pageSize) {
         pageNumber = isNull(pageNumber) ? 0 : pageNumber;
@@ -37,12 +40,27 @@ public class PlayerController {
         return players.stream().map(PlayerController::toPlayerInfo).collect(Collectors.toList());
     }
 
-    @GetMapping("/count")
+    @GetMapping("/players/count")
     public Integer getAllCount() {
         return playerService.getAllCount();
     }
 
-    @PostMapping
+    @GetMapping("/players/{ID}")
+    public Player getPlayer (@PathVariable("ID") Long id){
+        return playerService.getPlayer(id);
+    }
+
+    @GetMapping("/races")
+    public List<String> getRaces() {
+        return Stream.of(Race.values()).map(value -> value.name()).collect(Collectors.toList());
+    }
+
+    @GetMapping("/professions")
+    public List<String> getProfessions() {
+        return Stream.of(Profession.values()).map(value -> value.name()).collect(Collectors.toList());
+    }
+
+    @PostMapping("/players")
     public ResponseEntity<PlayerInfo> createPlayer(@RequestBody PlayerInfo info) {
         if (StringUtils.isEmpty(info.name) || info.name.length() > 12) return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(null);
         if (info.title.length() > 30) return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(null);
@@ -60,7 +78,7 @@ public class PlayerController {
         return ResponseEntity.status(HttpStatus.OK).body(toPlayerInfo(player));
     }
 
-    @PostMapping("/{ID}")
+    @PostMapping("/players/{ID}")
     public ResponseEntity<PlayerInfo> updatePlayer(@PathVariable("ID") long id,
                                                    @RequestBody PlayerInfo info) {
         if (id <= 0) return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(null);
@@ -75,7 +93,7 @@ public class PlayerController {
         }
     }
 
-    @DeleteMapping("/{ID}")
+    @DeleteMapping("/players/{ID}")
     public ResponseEntity delete(@PathVariable("ID") long id) {
         if (id <= 0) return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(null);
 

@@ -1,0 +1,8 @@
+th, td {
+border: 1px solid black;
+}
+
+.page-btn.active {
+    background-color: #555;
+    color: white;
+}

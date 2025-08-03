@@ -1,12 +1,299 @@
+<!DOCTYPE html>
 <html>
 <head>
     <title>RPG</title>
-    <script src=https://code.jquery.com/jquery-3.6.0.min.js></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <link href="/css/my.css" rel="stylesheet">
+    <link rel="icon" href="/resources/favicon.ico" type="image/x-icon" />
+    <meta charset="UTF-8">
 </head>
 <body>
 <h1>RPG admin panel</h1>
 <h2>Accounts list:</h2>
 
+<table id="table">
+    <tr>
+        <th>#</th>
+        <th>Nombre</th>
+        <th>Título</th>
+        <th>Carrera</th>
+        <th>Profesión</th>
+        <th>Nivel</th>
+        <th>Cumpleaños</th>
+        <th>Eliminado</th>
+        <th>Editar</th>
+        <th>Eliminar</th>
+    </tr>
+</table>
+<div>
+    <select id="selectCount"></select>
+</div>
+<div id="pagination"></div>
+
+<hr>
+<h3>Crear nueva cuenta</h3>
+<form id="createForm">
+    <label>Nombre: <input type="text" id="create-name" maxlength="12" required></label><br><br>
+    <label>Título: <input type="text" id="create-title" maxlength="30" required></label><br><br>
+    <label>Raza:
+        <select id="create-race" required>
+            <option value="">Seleccione una raza</option>
+        </select>
+    </label><br><br>
+    <label>Profesión:
+        <select id="create-profession" required>
+            <option value="">Seleccione una profesión</option>
+        </select>
+    </label><br><br>
+    <label>Nivel: <input type="number" id="create-level" min="0" max="100" value="0" required></label><br><br>
+    <label>Cumpleaños: <input type="date" id="create-birthday" required></label><br><br>
+    <label>Eliminado:
+        <select id="create-banned" required>
+            <option value="false" selected>false</option>
+            <option value="true">true</option>
+        </select>
+    </label><br><br>
+    <button type="submit">Crear cuenta</button>
+</form>
+
+
+<script>
+    let totalPlayers = 0;
+    let currentPage = 0;
+    let pageSize = 3;
+
+    function loadPlayers(pageNumber){
+        $("#table tr:gt(0)").remove();
+        $.get(`rest/players?pageNumber=${pageNumber}&pageSize=${pageSize}`, function(data) {
+            let rows = "";
+            data.forEach(player => {
+                rows += `<tr data-id="${player.id}">
+                    <td>${player.id}</td>
+                    <td class="name">${player.name}</td>
+                    <td class="title">${player.title}</td>
+                    <td class="race">${player.race}</td>
+                    <td class="profession">${player.profession}</td>
+                    <td class="level">${player.level}</td>
+                    <td class="birthday">${new Date(player.birthday).toLocaleDateString()}</td>
+                    <td class="banned">${player.banned}</td>
+                    <td>
+                        <button class="edit-btn">
+                            <img src="/img/edit.png" alt="Editar" style="width: 20px; height: 20px;" />
+                        </button>
+                    </td>
+                    <td>
+                        <button class="delete-btn">
+                            <img src="/img/delete.png" alt="Eliminar" style="width: 20px; height: 20px;" />
+                        </button>
+                    </td>
+                </tr>`;
+            });
+            $("#table").append(rows);
+
+            $(".edit-btn").click(handleEditClick);
+            $(".delete-btn").click(function() {
+                const id = $(this).closest("tr").data("id");
+                deletePlayer(id);
+            });
+        });
+    }
+
+    $(document).ready(function(){
+        for(let i = 3; i <= 20; i++){
+            $("#selectCount").append(`<option value="${i}">${i}</option>`);
+        }
+
+        $("#selectCount").val(pageSize);
+        loadPlayerCountAndInit();
+
+        $("#selectCount").change(function(){
+            pageSize = parseInt($(this).val());
+            currentPage = 0;
+            loadPlayerCountAndInit();
+        });
+    });
+
+    function loadPlayerCountAndInit() {
+        $.get("/rest/players/count", function(data){
+            totalPlayers = data;
+            createPaginationButtons();
+            loadPlayers(currentPage);
+        });
+    }
+
+    function createPaginationButtons(){
+        $("#pagination").empty();
+        let totalPages = Math.ceil(totalPlayers/pageSize);
+
+        for(let i = 0; i < totalPages; i++){
+            let activeClass = (i === currentPage) ? "active" : "";
+            $("#pagination").append(`<button class="page-btn ${activeClass}" data-page=${i}>${i + 1}</button>`);
+        }
+
+        $(".page-btn").click(function(){
+            currentPage = $(this).data("page");
+            loadPlayers(currentPage);
+            createPaginationButtons();
+        });
+    }
+
+    function deletePlayer(id){
+        if(!confirm("¿Eliminar?")) return;
+        $.ajax({
+            url: `/rest/players/${id}`,
+            type: 'DELETE',
+            success: function(){
+                alert("Jugador Eliminado");
+
+                let remainingPlayers = totalPlayers - 1;
+                let lastPage = Math.ceil((remainingPlayers) / pageSize) - 1;
+
+                if (lastPage < 0) lastPage = 0;
+
+                if (currentPage > lastPage) {
+                    currentPage = lastPage;
+                }
+
+                loadPlayerCountAndInit();
+            },
+            error: function(){
+                alert("Error al eliminar al jugador");
+            }
+        });
+    }
+
+    function handleEditClick() {
+        const $btn = $(this);
+        const $row = $btn.closest("tr");
+        const id = $row.data("id");
+
+        const races = ["HUMAN", "DWARF", "ELF", "GIANT", "ORC", "TROLL", "HOBBIT"];
+        const professions = ["WARRIOR", "ROGUE", "SORCERER", "CLERIC", "PALADIN", "NAZGUL", "WARLOCK", "DRUID"];
+
+        if ($btn.hasClass("saving")) {
+            const updatedPlayer = {
+                id: id,
+                name: $row.find(".name input").val(),
+                title: $row.find(".title input").val(),
+                race: $row.find(".race select").val(),
+                profession: $row.find(".profession select").val(),
+                birthday: new Date($row.find(".birthday").text()).getTime(),
+                banned: $row.find(".banned select").val() === "true"
+            };
+
+            $.ajax({
+                url: `/rest/players/${id}`,
+                type: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify(updatedPlayer),
+                success: function () {
+                    alert("Jugador actualizado");
+                    loadPlayers(currentPage);
+                },
+                error: function () {
+                    alert("Error al actualizar jugador");
+                }
+            });
+
+        } else {
+            $btn.addClass("saving");
+            $btn.find("img").attr("src", "/img/save.png");
+
+            const getText = cls => $row.find(`.${cls}`).text();
+
+            $row.find(".name").html(`<input type="text" value="${getText("name")}">`);
+            $row.find(".title").html(`<input type="text" value="${getText("title")}">`);
+
+            let raceOptions = races.map(r => `<option value="${r}" ${getText("race") === r ? "selected" : ""}>${r}</option>`).join("");
+            $row.find(".race").html(`<select>${raceOptions}</select>`);
+
+            let profOptions = professions.map(p => `<option value="${p}" ${getText("profession") === p ? "selected" : ""}>${p}</option>`).join("");
+            $row.find(".profession").html(`<select>${profOptions}</select>`);
+
+            const bannedVal = getText("banned");
+            $row.find(".banned").html(`
+                <select>
+                    <option value="false" ${bannedVal === "false" ? "selected" : ""}>false</option>
+                    <option value="true" ${bannedVal === "true" ? "selected" : ""}>true</option>
+                </select>`);
+
+            $row.find(".delete-btn").hide();
+        }
+    }
+
+    loadCreateDropdowns();
+
+    function loadCreateDropdowns() {
+    $.get("/rest/races", function(data) {
+        let options = `<option value="">Seleccione una raza</option>`;
+        data.forEach(race => {
+            options += `<option value="${race}">${race}</option>`;
+        });
+        $("#create-race").html(options);
+    });
+
+    $.get("/rest/professions", function(data) {
+        let options = `<option value="">Seleccione una profesión</option>`;
+        data.forEach(profession => {
+            options += `<option value="${profession}">${profession}</option>`;
+        });
+        $("#create-profession").html(options);
+    });
+
+    $("#createForm").submit(function(event) {
+        event.preventDefault();
+
+        let newPlayer = {
+            name: $("#create-name").val().trim(),
+            title: $("#create-title").val().trim(),
+            race: $("#create-race").val(),
+            profession: $("#create-profession").val(),
+            level: parseInt($("#create-level").val()),
+            birthday: new Date($("#create-birthday").val() + "T12:00:00").getTime(),
+            banned: $("#create-banned").val() === "true"
+        };
+
+        if(newPlayer.name.length < 1 || newPlayer.name.length > 12){
+            alert("El nombre debe tener entre 1 y 12 caracteres.");
+            return;
+        }
+        if(newPlayer.title.length < 1 || newPlayer.title.length > 30){
+            alert("El título debe tener entre 1 y 30 caracteres.");
+            return;
+        }
+        if(!newPlayer.race){
+            alert("Debe seleccionar una raza.");
+            return;
+        }
+        if(!newPlayer.profession){
+            alert("Debe seleccionar una profesión.");
+            return;
+        }
+        if(isNaN(newPlayer.level) || newPlayer.level < 0 || newPlayer.level > 100){
+            alert("El nivel debe estar entre 0 y 100.");
+            return;
+        }
+        if(!$("#create-birthday").val()){
+            alert("Debe seleccionar una fecha de cumpleaños válida.");
+            return;
+        }
+
+        $.ajax({
+            url: "/rest/players",
+            type: "POST",
+            contentType: "application/json",
+            data: JSON.stringify(newPlayer),
+            success: function() {
+                alert("Jugador creado");
+                $("#createForm")[0].reset();
+                loadPlayerCountAndInit();
+            },
+            error: function() {
+                alert("Error al crear el jugador");
+            }
+        });
+    });
+}
+</script>
 </body>
 </html>
